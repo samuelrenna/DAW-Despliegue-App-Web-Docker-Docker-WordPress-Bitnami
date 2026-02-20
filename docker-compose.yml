@@ -1,0 +1,78 @@
+services:
+  mysql:
+    image: mysql:9.1
+    environment:
+      - MYSQL_ROOT_PASSWORD=${MYSQL_ROOT_PASSWORD}
+      - MYSQL_DATABASE=${MYSQL_DATABASE}
+      - MYSQL_USER=${MYSQL_USER}
+      - MYSQL_PASSWORD=${MYSQL_PASSWORD}
+    volumes:
+      - mysql_data:/var/lib/mysql
+    networks:
+      - backend-network
+    restart: always
+    security_opt:
+      - seccomp:unconfined
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      timeout: 20s
+      retries: 10
+
+  wordpress:
+    image: bitnami/wordpress:latest
+    environment:
+      - WORDPRESS_DATABASE_HOST=mysql
+      - WORDPRESS_DATABASE_NAME=${MYSQL_DATABASE}
+      - WORDPRESS_DATABASE_USER=${MYSQL_USER}
+      - WORDPRESS_DATABASE_PASSWORD=${MYSQL_PASSWORD}
+      - WORDPRESS_BLOG_NAME=${WORDPRESS_BLOG_NAME}
+      - WORDPRESS_USERNAME=${WORDPRESS_USERNAME}
+      - WORDPRESS_PASSWORD=${WORDPRESS_PASSWORD}
+      - WORDPRESS_EMAIL=${WORDPRESS_EMAIL}
+    volumes:
+      - wordpress_data:/bitnami/wordpress
+    networks:
+      - frontend-network
+      - backend-network
+    restart: always
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+  phpmyadmin:
+    image: phpmyadmin:5.2.1
+    ports:
+      - 8080:80
+    environment:
+      - PMA_ARBITRARY=1
+    networks:
+      - frontend-network
+      - backend-network
+    restart: always
+    depends_on:
+      - mysql
+
+  https-portal:
+    image: steveltn/https-portal:1
+    ports:
+      - 80:80
+      - 443:443
+    restart: always
+    environment:
+      DOMAINS: "${WORDPRESS_DOMAIN} -> http://wordpress:8080 #production"
+      STAGE: 'production'
+    volumes:
+      - ssl_certs_data:/var/lib/https-portal
+    networks:
+      - frontend-network
+    depends_on:
+      - wordpress
+
+volumes:
+  mysql_data:
+  wordpress_data:
+  ssl_certs_data:
+
+networks:
+  frontend-network:
+  backend-network:
